@@ -19,3 +19,23 @@ if (copyButton && navigator.clipboard) {
     }
   });
 }
+
+const reviewCard = document.querySelector("[data-review-card]");
+if (reviewCard) {
+  let swipeStart;
+  reviewCard.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" || !event.isPrimary || event.target.closest("a")) return;
+    swipeStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    reviewCard.setPointerCapture(event.pointerId);
+  });
+  reviewCard.addEventListener("pointercancel", () => { swipeStart = undefined; });
+  reviewCard.addEventListener("pointerup", (event) => {
+    if (swipeStart?.id !== event.pointerId) return;
+    const dx = event.clientX - swipeStart.x;
+    const dy = event.clientY - swipeStart.y;
+    swipeStart = undefined;
+    if (Math.abs(dx) < 80 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    const action = dx > 0 ? "publish" : "reject";
+    document.querySelector(`form[data-review-action="${action}"]`).requestSubmit();
+  });
+}

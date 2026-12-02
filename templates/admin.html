@@ -1,24 +1,41 @@
-{% extends "base.html" %}
-{% block title %}Event desk · Boiler Bulletin{% endblock %}
+{% extends "admin-base.html" %}
+{% block title %}Review events · Boiler Bulletin{% endblock %}
 {% block content %}
-<section class="wrap content">
+{% set endpoint = 'requests_inbox' if requests_only else 'admin' %}
+{% set queue = 'requests' if requests_only else 'all' %}
+<section class="wrap content narrow">
   <div class="section-title">
-    <h1>Event desk</h1>
-    <a class="button" href="{{ url_for('edit_event') }}">New event</a>
+    <h1>{{ "Requests inbox" if requests_only else "Review queue" }}</h1>
+    <span>{{ pending_count }} pending</span>
   </div>
-  {% for status, heading in [(0, "Drafts to review"), (1, "Published events")] %}
-    <h2>{{ heading }}</h2>
-    <div class="queue">
-      {% for event in events if event.published == status %}
-        <article class="card queue-row">
-          <div><h3>{{ event.title }}</h3><p>{{ event.starts_at | campus_date }} ET · {{ event.location }}</p>
-          <p>{{ "Imported" if event.source_key else "Manual" }} · {{ event.category }}</p></div>
-          <a href="{{ url_for('edit_event', event_id=event.id) }}">Review<span class="sr-only"> {{ event.title }}</span></a>
-        </article>
-      {% else %}
-        <p>No {{ "drafts" if status == 0 else "published events" }}.</p>
-      {% endfor %}
+  {% if session.review_undo %}
+    <form method="post" action="{{ url_for('change_event', event_id=session.review_undo[0], action='undo') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="queue" value="{{ queue }}">
+      <button class="secondary">Undo last decision</button>
+    </form>
+  {% endif %}
+  {% if event %}
+    <p>{{ "Student request" if (event.source_key or "").startswith("student:") else ("Imported" if event.source_key else "Manual draft") }}</p>
+    <div class="review-swipe" data-review-card>
+      {% include "event-card.html" %}
     </div>
-  {% endfor %}
+    <div class="actions">
+      {% for action, label in [('reject', 'Reject'), ('publish', 'Approve & publish')] %}
+        <form method="post" data-review-action="{{ action }}" action="{{ url_for('change_event', event_id=event.id, action=action) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="queue" value="{{ queue }}">
+          <button {% if action == 'reject' %}class="secondary"{% endif %}>{{ label }}</button>
+        </form>
+      {% endfor %}
+      <a href="{{ url_for('edit_event', event_id=event.id) }}">Edit</a>
+      <a href="{{ url_for(endpoint, after=event.id) }}">Skip</a>
+    </div>
+  {% elif pending_count %}
+    <p>You reached the end. Skipped events are still pending.</p>
+    <a href="{{ url_for(endpoint) }}">Return to the first pending event</a>
+  {% else %}
+    <p>{{ "No student requests to review." if requests_only else "You’re caught up. No events to review." }}</p>
+  {% endif %}
 </section>
 {% endblock %}

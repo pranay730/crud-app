@@ -1,0 +1,17 @@
+{% extends "admin-base.html" %}
+{% block title %}Published events · Boiler Bulletin{% endblock %}
+{% block content %}
+<section class="wrap content">
+  <h1>Published events</h1>
+  <div class="queue">
+    {% for event in events %}
+      <article class="card queue-row">
+        <div><h3>{{ event.title }}</h3><p>{{ event.starts_at | campus_date }} ET · {{ event.location }}</p></div>
+        <a href="{{ url_for('edit_event', event_id=event.id) }}">Edit<span class="sr-only"> {{ event.title }}</span></a>
+      </article>
+    {% else %}
+      <p>No published events.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -11,16 +11,12 @@
   <header class="site-header">
     <div class="wrap nav">
       <a class="brand" href="{{ url_for('index') }}"><span aria-hidden="true">BB</span> Boiler Bulletin</a>
-      <nav aria-label="Main navigation">
+      {% block navigation %}
+      <nav aria-label="Student navigation">
         <a href="{{ url_for('index') }}">Events</a>
-        <a href="{{ url_for('admin') }}">Admin</a>
-        {% if session.admin %}
-          <form method="post" action="{{ url_for('logout') }}">
-            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <button class="text-button">Sign out</button>
-          </form>
-        {% endif %}
+        <a href="{{ url_for('submit_event') }}">Submit an event</a>
       </nav>
+      {% endblock %}
     </div>
   </header>
   <main>

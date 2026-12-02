@@ -4,13 +4,15 @@ import os
 import secrets
 import sqlite3
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import click
+from PIL import Image, ImageOps, UnidentifiedImageError
 from flask import (
-    Flask, abort, flash, g, redirect, render_template, request, session, url_for,
+    Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for,
 )
 
 app = Flask(__name__)
@@ -20,12 +22,13 @@ app.config.update(
     DATABASE=os.environ.get("EVENT_DB", str(Path(app.instance_path) / "events.sqlite3")),
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE") == "1",
     SESSION_COOKIE_SAMESITE="Lax",
-    MAX_CONTENT_LENGTH=64 * 1024,
+    MAX_CONTENT_LENGTH=6 * 1024 * 1024,
 )
 
 CAMPUS_TIME = ZoneInfo("America/Indiana/Indianapolis")
 CATEGORIES = ("Arts", "Career", "Clubs", "Food", "Sports", "Wellness", "Other")
-FIELDS = ("title", "starts_at", "location", "category", "description", "source_url", "image_url", "image_alt")
+FIELDS = ("title", "starts_at", "location", "category", "description", "source_url", "image_url", "image_alt", "rsvp_url")
+FLYER_LIMIT = 5 * 1024 * 1024
 
 
 def db():
@@ -33,6 +36,7 @@ def db():
         path = Path(app.config["DATABASE"])
         path.parent.mkdir(parents=True, exist_ok=True)
         g.db = sqlite3.connect(path)
+        g.db.execute("PRAGMA foreign_keys = ON")
         g.db.row_factory = sqlite3.Row
         g.db.execute("""
             CREATE TABLE IF NOT EXISTS events (
@@ -49,14 +53,26 @@ def db():
                 published INTEGER NOT NULL DEFAULT 0 CHECK (published IN (0, 1))
             )
         """)
+        event_columns = {
+            "image_url": "TEXT NOT NULL DEFAULT ''",
+            "image_alt": "TEXT NOT NULL DEFAULT ''",
+            "rsvp_url": "TEXT NOT NULL DEFAULT ''",
+            "rejected": "INTEGER NOT NULL DEFAULT 0",
+        }
         columns = {row["name"] for row in g.db.execute("PRAGMA table_info(events)")}
-        if not {"image_url", "image_alt"} <= columns:
+        if event_columns.keys() - columns:
             with g.db:
                 g.db.execute("BEGIN IMMEDIATE")
                 columns = {row["name"] for row in g.db.execute("PRAGMA table_info(events)")}
-                for column in ("image_url", "image_alt"):
+                for column, definition in event_columns.items():
                     if column not in columns:
-                        g.db.execute(f"ALTER TABLE events ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+                        g.db.execute(f"ALTER TABLE events ADD COLUMN {column} {definition}")
+        g.db.execute("""
+            CREATE TABLE IF NOT EXISTS flyers (
+                event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+                image BLOB NOT NULL
+            )
+        """)
     return g.db
 
 
@@ -74,7 +90,7 @@ def campus_date(value):
 
 def event_values(data):
     values = {}
-    limits = dict(zip(FIELDS, (120, 32, 160, 30, 3000, 2048, 2048, 250)))
+    limits = dict(zip(FIELDS, (120, 32, 160, 30, 3000, 2048, 2048, 250, 2048)))
     for field in FIELDS:
         value = data.get(field, "")
         if not isinstance(value, str) or len(value.strip()) > limits[field]:
@@ -91,7 +107,7 @@ def event_values(data):
     values["starts_at"] = starts.isoformat(timespec="minutes")
     if values["category"] not in CATEGORIES:
         raise ValueError("Choose a category.")
-    for field, label in (("source_url", "source"), ("image_url", "image")):
+    for field, label in (("source_url", "source"), ("image_url", "image"), ("rsvp_url", "RSVP")):
         if not values[field]:
             continue
         try:
@@ -104,8 +120,14 @@ def event_values(data):
 
 
 INSERT_EVENT = """
-    INSERT INTO events (title, starts_at, location, category, description, source_url, image_url, image_alt, source_key)
-    VALUES (:title, :starts_at, :location, :category, :description, :source_url, :image_url, :image_alt, :source_key)
+    INSERT INTO events (title, starts_at, location, category, description, source_url, image_url, image_alt, rsvp_url, source_key)
+    VALUES (:title, :starts_at, :location, :category, :description, :source_url, :image_url, :image_alt, :rsvp_url, :source_key)
+"""
+
+
+EVENT_SELECT = """
+    SELECT events.*, EXISTS(SELECT 1 FROM flyers WHERE event_id = events.id) AS has_flyer
+    FROM events
 """
 
 
@@ -117,7 +139,7 @@ def index():
     category = request.args.get("category", "")
     day = request.args.get("day", "")
     events = db().execute(
-        "SELECT * FROM events WHERE published = 1 AND starts_at >= ? ORDER BY starts_at, id",
+        EVENT_SELECT + " WHERE published = 1 AND starts_at >= ? ORDER BY starts_at, id",
         (today,),
     ).fetchall()
     events = [
@@ -153,10 +175,72 @@ def guard_admin():
     if request.endpoint != "login" and not session.get("admin"):
         return redirect(url_for("login"), code=303)
     if request.method == "POST":
-        token = session.get("csrf")
-        submitted = request.form.get("csrf", "")
-        if not token or not hmac.compare_digest(token.encode(), submitted.encode()):
-            abort(400)
+        check_csrf()
+
+
+def check_csrf():
+    token = session.get("csrf")
+    submitted = request.form.get("csrf", "")
+    if not token or not hmac.compare_digest(token.encode(), submitted.encode()):
+        abort(400)
+
+
+def read_flyer(upload):
+    if not upload:
+        return None
+    contents = upload.stream.read(FLYER_LIMIT + 1)
+    if len(contents) > FLYER_LIMIT:
+        raise ValueError("Upload a flyer of 5 MB or less.")
+    try:
+        with Image.open(BytesIO(contents), formats=("JPEG", "PNG", "WEBP")) as image:
+            if image.width * image.height > 24_000_000 or getattr(image, "is_animated", False):
+                raise ValueError("Upload a still image up to 24 megapixels.")
+            image = ImageOps.exif_transpose(image)
+            image.thumbnail((2400, 2400))
+            output = BytesIO()
+            image.save(output, format="WEBP", quality=90)
+            return output.getvalue()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise ValueError("Upload a valid JPEG, PNG, or WebP flyer.") from None
+
+
+@app.route("/submit", methods=["GET", "POST"])
+def submit_event():
+    if not app.secret_key:
+        abort(503)
+    values = {}
+    if request.method == "POST":
+        check_csrf()
+        values = request.form
+        try:
+            event = event_values(values)
+            flyer = read_flyer(request.files.get("flyer"))
+        except ValueError as error:
+            return render_template("submit.html", values=values, categories=CATEGORIES, error=error), 400
+        connection = db()
+        with connection:
+            cursor = connection.execute(
+                INSERT_EVENT, dict(event, source_key=f"student:{secrets.token_hex(16)}"),
+            )
+            if flyer is not None:
+                connection.execute("INSERT INTO flyers VALUES (?, ?)", (cursor.lastrowid, flyer))
+        flash("Event sent to the curator for review.")
+        return redirect(url_for("submit_event"), code=303)
+    return render_template("submit.html", values=values, categories=CATEGORIES)
+
+
+@app.get("/flyers/<int:event_id>")
+def flyer_image(event_id):
+    row = db().execute("""
+        SELECT image, published FROM flyers JOIN events ON events.id = flyers.event_id
+        WHERE event_id = ?
+    """, (event_id,)).fetchone()
+    if row is None or (not row["published"] and not session.get("admin")):
+        abort(404)
+    return Response(row["image"], mimetype="image/webp", headers={
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 @app.route("/admin/login", methods=["GET", "POST"])
@@ -179,12 +263,31 @@ def logout():
 
 @app.get("/admin")
 def admin():
-    events = db().execute("SELECT * FROM events ORDER BY published, starts_at, id").fetchall()
-    return render_template("admin.html", events=events)
+    requests_only = request.endpoint == "requests_inbox"
+    after = request.args.get("after", 0, type=int)
+    pending = EVENT_SELECT + " WHERE published = 0 AND rejected = 0"
+    if requests_only:
+        pending += " AND source_key LIKE 'student:%'"
+    candidates = db().execute(pending + " ORDER BY id").fetchall()
+    current = next((event for event in candidates if event["id"] > after), None)
+    return render_template(
+        "admin.html", event=current, pending_count=len(candidates), requests_only=requests_only,
+    )
+
+
+@app.get("/admin/requests", endpoint="requests_inbox")
+def requests_inbox():
+    return admin()
+
+
+@app.get("/admin/published")
+def published_events():
+    events = db().execute(EVENT_SELECT + " WHERE published = 1 ORDER BY starts_at, id").fetchall()
+    return render_template("published.html", events=events)
 
 
 def get_event(event_id):
-    event = db().execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+    event = db().execute(EVENT_SELECT + " WHERE id = ?", (event_id,)).fetchone()
     if event is None:
         abort(404)
     return event
@@ -197,6 +300,7 @@ def edit_event(event_id=None):
     if request.method == "POST":
         try:
             values = event_values(request.form)
+            flyer = read_flyer(request.files.get("flyer"))
         except ValueError as error:
             return render_template(
                 "edit.html", event=event, values=request.form, categories=CATEGORIES, error=error,
@@ -210,9 +314,13 @@ def edit_event(event_id=None):
                 connection.execute("""
                     UPDATE events SET title=:title, starts_at=:starts_at, location=:location,
                         category=:category, description=:description, source_url=:source_url,
-                        image_url=:image_url, image_alt=:image_alt
+                        image_url=:image_url, image_alt=:image_alt, rsvp_url=:rsvp_url
                     WHERE id=:id
                 """, dict(values, id=event_id))
+            if flyer is not None:
+                connection.execute("INSERT OR REPLACE INTO flyers VALUES (?, ?)", (event_id, flyer))
+            elif request.form.get("remove_flyer"):
+                connection.execute("DELETE FROM flyers WHERE event_id = ?", (event_id,))
         flash("Event saved.")
         return redirect(url_for("edit_event", event_id=event_id), code=303)
     return render_template(
@@ -222,19 +330,47 @@ def edit_event(event_id=None):
 
 @app.post("/admin/events/<int:event_id>/<action>")
 def change_event(event_id, action):
-    get_event(event_id)
+    event = get_event(event_id)
     connection = db()
     with connection:
         if action == "delete":
             connection.execute("DELETE FROM events WHERE id = ?", (event_id,))
             flash("Event deleted.")
             return redirect(url_for("admin"), code=303)
-        if action not in ("publish", "unpublish"):
+        if action not in ("publish", "unpublish", "reject", "undo"):
             abort(404)
-        connection.execute(
-            "UPDATE events SET published = ? WHERE id = ?", (int(action == "publish"), event_id),
-        )
-    flash("Event published." if action == "publish" else "Event moved back to drafts.")
+        if action == "publish":
+            if event["starts_at"][:10] < datetime.now(CAMPUS_TIME).date().isoformat():
+                flash("Update the event date before publishing.")
+                return redirect(url_for("edit_event", event_id=event_id), code=303)
+        if action == "undo":
+            expected = session.pop("review_undo", None)
+            if not expected or expected[0] != event_id:
+                abort(409)
+            old_published, old_rejected = expected[1:]
+            published, rejected = 0, 0
+        else:
+            old_published, old_rejected = (1, 0) if action == "unpublish" else (0, 0)
+            published, rejected = int(action == "publish"), int(action == "reject")
+
+        changed = connection.execute("""
+            UPDATE events SET published = ?, rejected = ?
+            WHERE id = ? AND published = ? AND rejected = ?
+        """, (published, rejected, event_id, old_published, old_rejected)).rowcount
+    if not changed:
+        flash("This event was already updated. Check the current queue.")
+    else:
+        if action in ("publish", "reject") and request.form.get("queue"):
+            session["review_undo"] = [event_id, published, rejected]
+        flash({
+            "publish": "Event published.",
+            "unpublish": "Event moved back to the queue.",
+            "reject": "Event rejected.",
+            "undo": "Decision reversed. Event moved back to the queue.",
+        }[action])
+    queue = request.form.get("queue")
+    if queue:
+        return redirect(url_for("requests_inbox" if queue == "requests" else "admin"), code=303)
     return redirect(url_for("edit_event", event_id=event_id), code=303)
 
 
