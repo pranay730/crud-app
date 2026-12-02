@@ -6,7 +6,7 @@
   <div class="grid">
     {% for event in events %}
       <div class="stack">
-        {% with show_source=true %}{% include "event-card.html" %}{% endwith %}
+        {% include "event-card.html" %}
         <a href="{{ url_for('edit_event', event_id=event.id) }}">Edit<span class="sr-only"> {{ event.title }}</span></a>
       </div>
     {% else %}

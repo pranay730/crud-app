@@ -39,3 +39,23 @@ if (reviewCard) {
     document.querySelector(`form[data-review-action="${action}"]`).requestSubmit();
   });
 }
+
+const flyerUpload = document.querySelector("[data-flyer-upload]");
+if (flyerUpload) {
+  const input = flyerUpload.querySelector("input[type=file]");
+  const preview = flyerUpload.querySelector("[data-flyer-preview]");
+  let previewUrl;
+  input.addEventListener("change", () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    const file = input.files[0];
+    preview.hidden = !file || !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+      || file.size > 5 * 1024 * 1024;
+    if (preview.hidden) {
+      preview.removeAttribute("src");
+      previewUrl = undefined;
+    } else {
+      previewUrl = URL.createObjectURL(file);
+      preview.src = previewUrl;
+    }
+  });
+}

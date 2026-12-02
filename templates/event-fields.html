@@ -1,14 +1,18 @@
-    <label>Title<input name="title" value="{{ values.title or '' }}" maxlength="120" required></label>
-    <label>Date and time (Purdue campus time)<input type="datetime-local" name="starts_at" value="{{ values.starts_at or '' }}" required></label>
-    <label>Location<input name="location" value="{{ values.location or '' }}" maxlength="160" required></label>
-    <label>Category<select name="category" required>
-      <option value="">Choose a category</option>
-      {% for cat in categories %}<option {% if values.category == cat %}selected{% endif %}>{{ cat }}</option>{% endfor %}
-    </select></label>
-    <label>Description<textarea name="description" rows="5" maxlength="3000">{{ values.description or '' }}</textarea></label>
-    <label>Source URL (optional)<input type="url" name="source_url" value="{{ values.source_url or '' }}" maxlength="2048"></label>
-    {% if event and event.source_url %}<a href="{{ event.source_url }}">Open saved source</a>{% endif %}
-    <label>RSVP link (optional)<input type="url" name="rsvp_url" value="{{ values.rsvp_url or '' }}" maxlength="2048"></label>
-    <label>Upload flyer (optional)<input type="file" name="flyer" accept="image/jpeg,image/png,image/webp"></label>
-    <p class="field-note">JPEG, PNG, or WebP, up to 5 MB.</p>
-    <label>Picture description for screen readers (optional)<input name="image_alt" value="{{ values.image_alt or '' }}" maxlength="250"></label>
+{% macro details(values, categories) %}
+<label>Event name<input name="title" value="{{ values.title or '' }}" maxlength="120" required placeholder="e.g. Study Break and Board Games"></label>
+<div class="field-pair">
+  <label>Date and time (ET)<input type="datetime-local" name="starts_at" value="{{ values.starts_at or '' }}" required></label>
+  <label>Category<select name="category" required>
+    <option value="">Choose a category</option>
+    {% for cat in categories %}<option {% if values.category == cat %}selected{% endif %}>{{ cat }}</option>{% endfor %}
+  </select></label>
+</div>
+<label>Location<input name="location" value="{{ values.location or '' }}" maxlength="160" required placeholder="Building, room, or meeting spot"></label>
+<label>Description (optional)<textarea name="description" rows="4" maxlength="3000" placeholder="What should students know before they go?">{{ values.description or '' }}</textarea></label>
+<label>RSVP link (optional)<input type="url" name="rsvp_url" value="{{ values.rsvp_url or '' }}" maxlength="2048" placeholder="https://"></label>
+{% endmacro %}
+
+{% macro flyer() %}
+<label>Flyer (optional)<input type="file" name="flyer" accept="image/jpeg,image/png,image/webp" aria-describedby="flyer-hint"></label>
+<p class="field-note" id="flyer-hint">JPEG, PNG, or WebP, up to 5 MB.</p>
+{% endmacro %}

@@ -1,4 +1,5 @@
 {% extends "admin-base.html" %}
+{% from "event-fields.html" import details, flyer %}
 {% block title %}{{ 'Edit event' if event else 'New event' }} · Boiler Bulletin{% endblock %}
 {% block content %}
 <section class="wrap content narrow">
@@ -8,7 +9,10 @@
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   <form class="card stack" method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    {% include "event-fields.html" %}
+    {{ details(values, categories) }}
+    <label>Source URL (optional)<input type="url" name="source_url" value="{{ values.source_url or '' }}" maxlength="2048"></label>
+    {{ flyer() }}
+    <label>Picture description for screen readers (optional)<input name="image_alt" value="{{ values.image_alt or '' }}" maxlength="250"></label>
     <label>Picture URL (optional, used when there is no uploaded flyer)<input type="url" name="image_url" value="{{ values.image_url or '' }}" maxlength="2048"></label>
     {% if event and event.has_flyer %}
       <img class="event-image" src="{{ url_for('flyer_image', event_id=event.id) }}" alt="{{ event.image_alt }}">

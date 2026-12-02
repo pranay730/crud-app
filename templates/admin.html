@@ -18,7 +18,7 @@
   {% if event %}
     <p>{{ "Student request" if (event.source_key or "").startswith("student:") else ("Imported" if event.source_key else "Manual draft") }}</p>
     <div class="review-swipe" data-review-card>
-      {% with show_source=true %}{% include "event-card.html" %}{% endwith %}
+      {% include "event-card.html" %}
     </div>
     <div class="actions">
       {% for action, label in [('reject', 'Reject'), ('publish', 'Approve & publish')] %}
@@ -28,7 +28,7 @@
           <button {% if action == 'reject' %}class="secondary"{% endif %}>{{ label }}</button>
         </form>
       {% endfor %}
-      <a href="{{ url_for('edit_event', event_id=event.id) }}">Edit</a>
+      <a href="{{ url_for('edit_event', event_id=event.id) }}">Edit event details</a>
       <a href="{{ url_for(endpoint, after=event.id) }}">Skip</a>
     </div>
   {% elif pending_count %}
