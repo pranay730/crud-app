@@ -152,7 +152,7 @@ def index():
     ]
     return render_template(
         "index.html", events=events, categories=CATEGORIES, query=query,
-        category=category, day=day, campus_day=now.strftime("%A, %B %d"),
+        category=category, day=day,
     )
 
 
@@ -269,9 +269,12 @@ def admin():
     if requests_only:
         pending += " AND source_key LIKE 'student:%'"
     candidates = db().execute(pending + " ORDER BY id").fetchall()
-    current = next((event for event in candidates if event["id"] > after), None)
+    selected = request.args.get("event", type=int)
+    current = next((event for event in candidates if event["id"] == selected), None)
+    if current is None:
+        current = next((event for event in candidates if event["id"] > after), None)
     return render_template(
-        "admin.html", event=current, pending_count=len(candidates), requests_only=requests_only,
+        "admin.html", event=current, candidates=candidates, requests_only=requests_only,
     )
 
 

@@ -7,14 +7,14 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}">
   <script defer src="{{ url_for('static', filename='site.js') }}"></script>
 </head>
-<body>
+<body class="{% block body_class %}student-portal{% endblock %}">
   <header class="site-header">
     <div class="wrap nav">
       <a class="brand" href="{{ url_for('index') }}"><span aria-hidden="true">BB</span> Boiler Bulletin</a>
       {% block navigation %}
       <nav aria-label="Student navigation">
-        <a href="{{ url_for('index') }}">Events</a>
-        <a href="{{ url_for('submit_event') }}">Submit an event</a>
+        <a href="{{ url_for('index') }}" {% if request.endpoint == "index" %}aria-current="page"{% endif %}>Explore</a>
+        <a class="nav-cta" href="{{ url_for('submit_event') }}" {% if request.endpoint == "submit_event" %}aria-current="page"{% endif %}>Submit an event</a>
       </nav>
       {% endblock %}
     </div>
