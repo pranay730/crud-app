@@ -9,5 +9,5 @@
         <p class="event-time">{{ event.starts_at | campus_date }} ET</p>
         <p>{{ event.location }}</p>
         {% if event.description %}<p class="description">{{ event.description }}</p>{% endif %}
-        {% if event.source_url %}<a href="{{ event.source_url }}">Original event listing</a>{% endif %}
+        {% if show_source and event.source_url %}<a href="{{ event.source_url }}">Original event listing</a>{% endif %}
       </article>

@@ -18,7 +18,7 @@
   {% if event %}
     <p>{{ "Student request" if (event.source_key or "").startswith("student:") else ("Imported" if event.source_key else "Manual draft") }}</p>
     <div class="review-swipe" data-review-card>
-      {% include "event-card.html" %}
+      {% with show_source=true %}{% include "event-card.html" %}{% endwith %}
     </div>
     <div class="actions">
       {% for action, label in [('reject', 'Reject'), ('publish', 'Approve & publish')] %}
