@@ -1,0 +1,18 @@
+{% macro details(values, categories) %}
+<label>Event name<input name="title" value="{{ values.title or '' }}" maxlength="120" required placeholder="e.g. Study Break and Board Games"></label>
+<div class="field-pair">
+  <label>Date and time (ET)<input type="datetime-local" name="starts_at" value="{{ values.starts_at or '' }}" required></label>
+  <label>Category<select name="category" required>
+    <option value="">Choose a category</option>
+    {% for cat in categories %}<option {% if values.category == cat %}selected{% endif %}>{{ cat }}</option>{% endfor %}
+  </select></label>
+</div>
+<label>Location<input name="location" value="{{ values.location or '' }}" maxlength="160" required placeholder="Building, room, or meeting spot"></label>
+<label>Description (optional)<textarea name="description" rows="4" maxlength="3000" placeholder="What should students know before they go?">{{ values.description or '' }}</textarea></label>
+<label>RSVP link (optional)<input type="url" name="rsvp_url" value="{{ values.rsvp_url or '' }}" maxlength="2048" placeholder="https://"></label>
+{% endmacro %}
+
+{% macro flyer() %}
+<label>Flyer (optional)<input type="file" name="flyer" accept="image/jpeg,image/png,image/webp" aria-describedby="flyer-hint"></label>
+<p class="field-note" id="flyer-hint">JPEG, PNG, or WebP, up to 5 MB.</p>
+{% endmacro %}

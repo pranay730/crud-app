@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "event-fields.html" import details, flyer %}
+{% block title %}Submit an event · Boiler Bulletin{% endblock %}
+{% block content %}
+<section class="submit-hero">
+  <div class="wrap">
+    <h1>Submit a campus event</h1>
+    <p>Hosting something at Purdue? Share the details and a flyer so students can find it.</p>
+  </div>
+</section>
+<div class="wrap content">
+  <form method="post" class="submit-form" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% if error %}<p class="error submit-error" role="alert">{{ error }}</p>{% endif %}
+    <section class="card stack" aria-labelledby="details-heading">
+      <h2 id="details-heading">Event details</h2>
+      {{ details(values, categories) }}
+    </section>
+    <section class="card stack upload-card" aria-labelledby="flyer-heading" data-flyer-upload>
+      <h2 id="flyer-heading">Add your flyer</h2>
+      <p>Use the flyer you already share with students.</p>
+      {{ flyer() }}
+      <img class="event-image" data-flyer-preview alt="Preview of your selected flyer" hidden>
+    </section>
+    <div class="submit-actions">
+      <p>A curator reviews submissions before they appear on the student feed.</p>
+      <button>Send for review</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

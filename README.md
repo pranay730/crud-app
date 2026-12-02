@@ -67,3 +67,21 @@ Add a short description for screen readers if the image conveys information.
 Save the event to preview the picture in the editor, then publish it to see the
 image on the student card. Import records can also include optional
 `image_url` and `image_alt` fields.
+
+## Student submissions and swipe review
+
+Students can use **Submit an event** on the public portal to send event details,
+an optional RSVP link, and an optional JPEG, PNG, or WebP flyer up to 5 MB.
+Uploads are re-encoded as WebP and stored with the event. Set `SECRET_KEY` to
+enable submissions.
+
+The curator signs in at `/admin`. **Review queue** includes student submissions,
+imports, and manual drafts. **Requests inbox** shows only student submissions.
+On a touchscreen, swipe right on the card to approve and publish or left to
+reject. The same actions are available as buttons. **Skip** leaves the event
+pending, and **Undo last decision** returns the most recently decided event to
+the queue. **Published** lists events the curator can update or unpublish.
+Uploaded flyers are visible only to the curator until the event is published.
+
+The first review build uses the existing JSON importer for social fixtures.
+Live Instagram and Facebook access and scheduled collection are later phases.
